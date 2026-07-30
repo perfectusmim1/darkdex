@@ -11631,16 +11631,16 @@ local function main()
 
 	Properties.UpdateView = function()
 		local uiScale = 1.175
-		local maxEntries = math.ceil(propsFrame.AbsoluteSize.Y / (23 * uiScale))
+		local maxEntries = math.floor(propsFrame.AbsoluteSize.Y / (23 * uiScale))
 		local maxX = propsFrame.AbsoluteSize.X / uiScale
 		local totalWidth = Properties.ViewWidth + Properties.MinInputWidth
 
 		scrollV.VisibleSpace = maxEntries
-		scrollV.TotalSpace = #viewList + 1
+		scrollV.TotalSpace = #viewList + 2
 		scrollH.VisibleSpace = maxX
 		scrollH.TotalSpace = totalWidth
 
-		scrollV.Gui.Visible = #viewList + 1 > maxEntries
+		scrollV.Gui.Visible = #viewList + 2 > maxEntries
 		scrollH.Gui.Visible = Settings.Properties.ScaleType == 0 and totalWidth > maxX
 
 		local oldSize = propsFrame.Size
@@ -12523,7 +12523,7 @@ local function main()
 
 	Properties.Refresh = function()
 		local uiScale = 1.175
-		local maxEntries = math.max(math.ceil((propsFrame.AbsoluteSize.Y) / (23 * uiScale)),0)	
+		local maxEntries = math.max(math.floor((propsFrame.AbsoluteSize.Y) / (23 * uiScale)),0)	
 		local maxX = propsFrame.AbsoluteSize.X
 		local valueWidth = math.max(Properties.MinInputWidth,maxX-Properties.ViewWidth)
 		local inputPropVisible = false
@@ -13801,10 +13801,11 @@ DefaultSettings = (function()
 		AI = {
 			_Recurse = true,
 			ApiKey = "",
+			ApiKeys = "", -- multiple keys, one per line
 			Model = "gemini-3.6-flash",
 			ThinkingLevel = "high",
 			MaxOutputTokens = 32768,
-			MaxIterations = 12,
+			MaxIterations = math.huge,
 		},
 		ClassIcon = "NewDark",
 		-- What available icons:
@@ -13858,7 +13859,7 @@ Main = (function()
 	Main.Elevated = false
 	Main.AllowDraggableOnMobile = true
 	Main.MissingEnv = {}
-	Main.Version = "2.0"
+	Main.Version = "2.1"
 	Main.Mouse = plr:GetMouse()
 	Main.AppControls = {}
 	Main.Apps = Apps
@@ -14704,8 +14705,8 @@ Main = (function()
 			{4,"UIGradient",{Parent={3},Rotation=30,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1,0),NumberSequenceKeypoint.new(1,1,0),}),}},
 			{5,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.GothamBlack,Name="Title",Parent={3},Position=UDim2.new(0,-190,0,20),Size=UDim2.new(0,140,0,48),Text="Dex",TextColor3=Color3.fromRGB(236,236,240),TextSize=44,TextTransparency=1,TextXAlignment=0,}},
 			{6,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.GothamMedium,Name="Desc",Parent={3},Position=UDim2.new(0,-230,0,66),Size=UDim2.new(0,220,0,22),Text="Ultimate Debugging Suite",TextColor3=Color3.fromRGB(200,200,210),TextSize=16,TextTransparency=1,TextXAlignment=0,}},
-			{7,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.GothamMedium,Name="StatusText",Parent={3},Position=UDim2.new(0,20,0,110),Size=UDim2.new(0,220,0,20),Text="Fetching API",TextColor3=Color3.fromRGB(200,200,210),TextSize=13,TextTransparency=1,TextXAlignment=0,}},
-			{8,"Frame",{BackgroundColor3=Color3.fromRGB(46,46,58),BorderSizePixel=0,Name="ProgressBar",Parent={3},Position=UDim2.new(0,110,0,148),Size=UDim2.new(0,0,0,4),}},
+			{7,"TextLabel",{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,Font=Enum.Font.GothamMedium,Name="StatusText",Parent={3},Position=UDim2.new(0,0,0,110),Size=UDim2.new(1,0,0,20),Text="Fetching API",TextColor3=Color3.fromRGB(200,200,210),TextSize=13,TextTransparency=1,TextXAlignment=2,}},
+			{8,"Frame",{BackgroundColor3=Color3.fromRGB(46,46,58),BorderSizePixel=0,Name="ProgressBar",Parent={3},Position=UDim2.new(0.5,-50,0,148),Size=UDim2.new(0,0,0,4),}},
 			{103,"UICorner",{CornerRadius=UDim.new(1,0),Parent={8},}},
 			{9,"Frame",{BackgroundColor3=Color3.fromRGB(10,132,255),BorderSizePixel=0,Name="Bar",Parent={8},Size=UDim2.new(0,0,1,0),}},
 			{104,"UICorner",{CornerRadius=UDim.new(1,0),Parent={9},}},
@@ -14801,8 +14802,8 @@ Main = (function()
 
 		local progressTI = TweenInfo.new(0.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
 
-		tweenS:Create(statusText,progressTI,{Position = UDim2.new(0,20,0,124), TextTransparency = 0}):Play()
-		tweenS:Create(progressBar,progressTI,{Position = UDim2.new(0,60,0,148), Size = UDim2.new(0,100,0,4)}):Play()
+		tweenS:Create(statusText,progressTI,{Position = UDim2.new(0,0,0,124), TextTransparency = 0}):Play()
+		tweenS:Create(progressBar,progressTI,{Position = UDim2.new(0.5,-50,0,148), Size = UDim2.new(0,100,0,4)}):Play()
 
 		fastwait(0.25)
 
@@ -15431,11 +15432,11 @@ Guidelines:
 			})
 			if not ok then return nil, "request failed: " .. tostring(resp) end
 			if resp.StatusCode and resp.StatusCode >= 400 then
-				return nil, "HTTP " .. tostring(resp.StatusCode) .. ": " .. tostring(resp.Body):sub(1,400)
+				return nil, "HTTP " .. tostring(resp.StatusCode) .. ": " .. tostring(resp.Body):sub(1,400), resp.StatusCode
 			end
 			local decodeOk, decoded = pcall(function() return httpService:JSONDecode(resp.Body) end)
 			if not decodeOk then return nil, "invalid JSON response" end
-			if decoded.error then return nil, "API error: " .. tostring(decoded.error.message or "unknown") end
+			if decoded.error then return nil, "API error: " .. tostring(decoded.error.message or "unknown"), tonumber(decoded.error.code) end
 			return decoded
 		end
 
@@ -15542,6 +15543,39 @@ Guidelines:
 			else
 				bubble.BackgroundColor3 = ThemeBotBg
 				bubble.Size = UDim2.new(0.95,0,0,0)
+
+				-- Action buttons (Copy / Regenerate) under bot messages
+				local actionsFrame = Instance.new("Frame", bubble)
+				actionsFrame.BackgroundTransparency = 1
+				actionsFrame.Size = UDim2.new(1,-16,0,24)
+				actionsFrame.Position = UDim2.new(0,8,1,-28)
+				actionsFrame.AutomaticSize = Enum.AutomaticSize.None
+				actionsFrame.LayoutOrder = 999
+
+				local actLayout = Instance.new("UIListLayout", actionsFrame)
+				actLayout.FillDirection = Enum.FillDirection.Horizontal
+				actLayout.Padding = UDim.new(0,8)
+				actLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+
+				-- Copy button
+				local copyBtn = Instance.new("TextButton", actionsFrame)
+				copyBtn.BackgroundTransparency = 1
+				copyBtn.Font = Enum.Font.Gotham
+				copyBtn.TextSize = 11
+				copyBtn.TextColor3 = ThemeSubtle
+				copyBtn.Size = UDim2.new(0,44,0,20)
+				copyBtn.Text = "Copy"
+				copyBtn.AutoButtonColor = false
+				copyBtn.MouseButton1Click:Connect(function()
+					if env.setclipboard then
+						pcall(env.setclipboard, text or "")
+						copyBtn.Text = "Copied!"
+						task.delay(1.5, function() copyBtn.Text = "Copy" end)
+					end
+				end)
+
+				-- Adjust label padding to make room for actions
+				bLabelPad.PaddingBottom = UDim.new(0,30)
 			end
 
 			table.insert(AI.MessageBubbles, {frame = frame, label = label, kind = kind})
@@ -15558,17 +15592,110 @@ Guidelines:
 			if AI.StatusLabel then AI.StatusLabel.Text = text or "" end
 		end
 
+		local function getApiKeys()
+			local keys = {}
+			local multiRaw = Settings.AI.ApiKeys or ""
+			for line in multiRaw:gmatch("[^\n]+") do
+				local k = line:match("^%s*(.-)%s*$")
+				if k and k ~= "" then table.insert(keys, k) end
+			end
+			local singleKey = Settings.AI.ApiKey or ""
+			if singleKey ~= "" then
+				local found = false
+				for _, k in ipairs(keys) do if k == singleKey then found = true break end end
+				if not found then table.insert(keys, 1, singleKey) end
+			end
+			return keys
+		end
+
+		local function addToolBubble(toolName, argsText)
+			if not AI.ChatMessages then return end
+			local frame = Instance.new("Frame")
+			frame.BackgroundTransparency = 1
+			frame.Size = UDim2.new(1,-16,0,0)
+			frame.AutomaticSize = Enum.AutomaticSize.Y
+			frame.LayoutOrder = #AI.MessageBubbles + 1
+			frame.ClipsDescendants = true
+			frame.Parent = AI.ChatMessages
+
+			local collapsed = true
+			local headerHeight = 22
+
+			local header = Instance.new("TextButton", frame)
+			header.BackgroundColor3 = ThemeToolBg
+			header.BorderSizePixel = 0
+			header.Font = Enum.Font.Code
+			header.TextSize = 12
+			header.TextColor3 = ThemeSubtle
+			header.TextXAlignment = Enum.TextXAlignment.Left
+			header.AutoButtonColor = false
+			header.Size = UDim2.new(1,0,0,headerHeight)
+			header.Text = "  ▶ " .. toolName
+			header.TextTruncate = Enum.TextTruncate.AtEnd
+			local hCorner = Instance.new("UICorner", header)
+			hCorner.CornerRadius = UDim.new(0,6)
+
+			local detail = Instance.new("TextLabel", frame)
+			detail.BackgroundColor3 = ThemeToolBg
+			detail.BorderSizePixel = 0
+			detail.Font = Enum.Font.Code
+			detail.TextSize = 11
+			detail.TextColor3 = ThemeSubtle
+			detail.TextXAlignment = Enum.TextXAlignment.Left
+			detail.TextYAlignment = Enum.TextYAlignment.Top
+			detail.TextWrapped = true
+			detail.RichText = true
+			detail.Text = argsText
+			detail.AutomaticSize = Enum.AutomaticSize.Y
+			detail.Size = UDim2.new(1,0,0,0)
+			detail.Position = UDim2.new(0,0,0,headerHeight+2)
+			detail.Visible = false
+			local dCorner = Instance.new("UICorner", detail)
+			dCorner.CornerRadius = UDim.new(0,6)
+			local dPad = Instance.new("UIPadding", detail)
+			dPad.PaddingLeft = UDim.new(0,8)
+			dPad.PaddingRight = UDim.new(0,8)
+			dPad.PaddingTop = UDim.new(0,4)
+			dPad.PaddingBottom = UDim.new(0,4)
+
+			frame.Size = UDim2.new(1,-16,0,headerHeight)
+
+			header.MouseButton1Click:Connect(function()
+				collapsed = not collapsed
+				if collapsed then
+					header.Text = "  ▶ " .. toolName
+					detail.Visible = false
+					frame.AutomaticSize = Enum.AutomaticSize.None
+					frame.Size = UDim2.new(1,-16,0,headerHeight)
+				else
+					header.Text = "  ▼ " .. toolName
+					detail.Visible = true
+					frame.AutomaticSize = Enum.AutomaticSize.Y
+				end
+			end)
+
+			table.insert(AI.MessageBubbles, {frame = frame, kind = "tool"})
+			task.spawn(function()
+				task.wait()
+				if AI.ChatMessages then
+					AI.ChatMessages.CanvasPosition = Vector2.new(0, AI.ChatMessages.AbsoluteCanvasSize.Y)
+				end
+			end)
+		end
+
 		function AI.RunAgentLoop(userMessage)
 			if AI.Running then return end
 			AI.Running = true
 			AI.SessionCancelled = false
 			setStatus("Thinking...")
+			AI.UpdateSendButton()
 
-			local apiKey = Settings.AI.ApiKey
-			if not apiKey or apiKey == "" then
-				addBubble("bot", "⚠ Please set your Gemini API key in the settings panel (top of the AI window).")
+			local apiKeys = getApiKeys()
+			if #apiKeys == 0 then
+				addBubble("bot", "⚠ Please set your Gemini API key in the Settings panel (⚙ button).")
 				AI.Running = false
 				setStatus("")
+				AI.UpdateSendButton()
 				return
 			end
 
@@ -15577,14 +15704,38 @@ Guidelines:
 			table.insert(AI.History, {role = "user", parts = {{text = userMessage}}})
 
 			local iterations = 0
-			local maxIter = Settings.AI.MaxIterations or 12
+			local maxIter = math.huge -- unlimited iterations
 			while iterations < maxIter and not AI.SessionCancelled do
 				iterations = iterations + 1
-				local decoded, err = callGemini(model, AI.History, apiKey)
+
+				-- Try each key, rotate on quota errors
+				local decoded, err, statusCode
+				local allFailed = true
+				for _, key in ipairs(apiKeys) do
+					if AI.SessionCancelled then break end
+					decoded, err, statusCode = callGemini(model, AI.History, key)
+					if decoded then
+						allFailed = false
+						break
+					elseif statusCode == 429 and #apiKeys > 1 then
+						-- quota error, try next key silently
+						decoded = nil
+					else
+						allFailed = true
+						break
+					end
+				end
+
+				if AI.SessionCancelled then break end
+
 				if not decoded then
-					addBubble("bot", "⚠ " .. tostring(err))
+					-- Only show error if all keys failed or single key
+					if allFailed then
+						addBubble("bot", "⚠ " .. tostring(err))
+					end
 					break
 				end
+
 				local cand = decoded.candidates and decoded.candidates[1]
 				if not cand or not cand.content or not cand.content.parts then
 					addBubble("bot", "⚠ Empty response from Gemini.")
@@ -15616,8 +15767,9 @@ Guidelines:
 
 				local respParts = {}
 				for _, fc in ipairs(functionCalls) do
+					if AI.SessionCancelled then break end
 					local tool = tools[fc.name]
-					addBubble("tool", "› " .. fc.name .. "(" .. httpService:JSONEncode(fc.args or {}):sub(1,200) .. ")")
+					addToolBubble(fc.name, httpService:JSONEncode(fc.args or {}):sub(1,200))
 					setStatus("Calling tool: " .. fc.name)
 					local result
 					if not tool then
@@ -15628,6 +15780,7 @@ Guidelines:
 					end
 					table.insert(respParts, {functionResponse = {name = fc.name, response = {content = result}}})
 				end
+				if AI.SessionCancelled then break end
 				table.insert(AI.History, {role = "user", parts = respParts})
 				setStatus("Thinking...")
 			end
@@ -15638,16 +15791,32 @@ Guidelines:
 
 			AI.Running = false
 			setStatus("")
+			AI.UpdateSendButton()
 		end
 
 		function AI.Send()
-			if AI.Running then return end
+			if AI.Running then
+				-- Stop the running session
+				AI.SessionCancelled = true
+				return
+			end
 			if not AI.InputBox then return end
 			local text = AI.InputBox.Text
 			if not text or text == "" then return end
 			AI.InputBox.Text = ""
 			addBubble("user", text)
 			task.spawn(AI.RunAgentLoop, text)
+		end
+
+		function AI.UpdateSendButton()
+			if not AI.SendButton then return end
+			if AI.Running then
+				AI.SendButton.Text = "Stop"
+				AI.SendButton.BackgroundColor3 = Color3.fromRGB(220,50,50)
+			else
+				AI.SendButton.Text = "Send"
+				AI.SendButton.BackgroundColor3 = ThemeAccent
+			end
 		end
 
 		function AI.Clear()
@@ -15669,39 +15838,127 @@ Guidelines:
 			local content = window.GuiElems.Content
 			content.BackgroundColor3 = ThemeBg
 
-			-- Settings bar (model dropdown + api key)
+			-- Settings bar (settings gear button + clear + status)
 			local settingsBar = Instance.new("Frame")
 			settingsBar.BackgroundColor3 = Color3.fromRGB(26,26,32)
 			settingsBar.BorderSizePixel = 0
-			settingsBar.Size = UDim2.new(1,0,0,58)
+			settingsBar.Size = UDim2.new(1,0,0,36)
 			settingsBar.Parent = content
 
-			local modelLabel = Instance.new("TextLabel", settingsBar)
-			modelLabel.BackgroundTransparency = 1
-			modelLabel.Font = Enum.Font.GothamMedium
-			modelLabel.TextSize = 11
-			modelLabel.TextColor3 = ThemeSubtle
-			modelLabel.TextXAlignment = Enum.TextXAlignment.Left
-			modelLabel.Position = UDim2.new(0,10,0,4)
-			modelLabel.Size = UDim2.new(0,60,0,12)
-			modelLabel.Text = "MODEL"
+			-- Settings gear button
+			local settingsBtn = Instance.new("TextButton", settingsBar)
+			settingsBtn.BackgroundColor3 = ThemeInputBg
+			settingsBtn.BorderSizePixel = 0
+			settingsBtn.Font = Enum.Font.GothamBold
+			settingsBtn.TextSize = 14
+			settingsBtn.TextColor3 = ThemeText
+			settingsBtn.Position = UDim2.new(0,10,0,6)
+			settingsBtn.Size = UDim2.new(0,28,0,24)
+			settingsBtn.AutoButtonColor = false
+			settingsBtn.Text = "⚙"
+			local sgCorner = Instance.new("UICorner", settingsBtn)
+			sgCorner.CornerRadius = UDim.new(0,6)
 
-			local modelButton = Instance.new("TextButton", settingsBar)
+			-- Key count badge
+			local keyCountLabel = Instance.new("TextLabel", settingsBar)
+			keyCountLabel.BackgroundTransparency = 1
+			keyCountLabel.Font = Enum.Font.GothamMedium
+			keyCountLabel.TextSize = 11
+			keyCountLabel.TextColor3 = ThemeSubtle
+			keyCountLabel.TextXAlignment = Enum.TextXAlignment.Left
+			keyCountLabel.Position = UDim2.new(0,44,0,12)
+			keyCountLabel.Size = UDim2.new(0,80,0,12)
+			local function refreshKeyCount()
+				local keys = getApiKeys()
+				if #keys > 0 then
+					keyCountLabel.Text = #keys .. " key" .. (#keys > 1 and "s" or "")
+				else
+					keyCountLabel.Text = "No keys"
+				end
+			end
+			refreshKeyCount()
+
+			-- Clear chat button
+			local clearBtn = Instance.new("TextButton", settingsBar)
+			clearBtn.BackgroundColor3 = ThemeInputBg
+			clearBtn.BorderSizePixel = 0
+			clearBtn.Font = Enum.Font.GothamMedium
+			clearBtn.TextSize = 11
+			clearBtn.TextColor3 = ThemeSubtle
+			clearBtn.Position = UDim2.new(0,130,0,10)
+			clearBtn.Size = UDim2.new(0,70,0,16)
+			clearBtn.AutoButtonColor = false
+			clearBtn.Text = "Clear chat"
+			local cbCorner = Instance.new("UICorner", clearBtn)
+			cbCorner.CornerRadius = UDim.new(0,4)
+			clearBtn.MouseButton1Click:Connect(AI.Clear)
+
+			local statusLabel = Instance.new("TextLabel", settingsBar)
+			statusLabel.BackgroundTransparency = 1
+			statusLabel.Font = Enum.Font.Gotham
+			statusLabel.TextSize = 11
+			statusLabel.TextColor3 = ThemeAccent
+			statusLabel.TextXAlignment = Enum.TextXAlignment.Right
+			statusLabel.Position = UDim2.new(0.5,4,0,10)
+			statusLabel.Size = UDim2.new(0.5,-14,0,16)
+			statusLabel.Text = ""
+			AI.StatusLabel = statusLabel
+
+			-- ===== SETTINGS POPUP =====
+			local settingsPopup = Instance.new("Frame")
+			settingsPopup.BackgroundColor3 = Color3.fromRGB(20,20,26)
+			settingsPopup.BorderSizePixel = 0
+			settingsPopup.Size = UDim2.new(1,-20,0,320)
+			settingsPopup.Position = UDim2.new(0,10,0,40)
+			settingsPopup.Visible = false
+			settingsPopup.ZIndex = 10
+			settingsPopup.Parent = content
+			local spCorner = Instance.new("UICorner", settingsPopup)
+			spCorner.CornerRadius = UDim.new(0,10)
+			local spStroke = Instance.new("UIStroke", settingsPopup)
+			spStroke.Color = Color3.fromRGB(60,60,70)
+			spStroke.Thickness = 1
+
+			-- Title
+			local popTitle = Instance.new("TextLabel", settingsPopup)
+			popTitle.BackgroundTransparency = 1
+			popTitle.Font = Enum.Font.GothamBold
+			popTitle.TextSize = 14
+			popTitle.TextColor3 = ThemeText
+			popTitle.Position = UDim2.new(0,14,0,10)
+			popTitle.Size = UDim2.new(1,-28,0,20)
+			popTitle.TextXAlignment = Enum.TextXAlignment.Left
+			popTitle.Text = "AI Settings"
+			popTitle.ZIndex = 11
+
+			-- Model selection
+			local modelLbl = Instance.new("TextLabel", settingsPopup)
+			modelLbl.BackgroundTransparency = 1
+			modelLbl.Font = Enum.Font.GothamMedium
+			modelLbl.TextSize = 11
+			modelLbl.TextColor3 = ThemeSubtle
+			modelLbl.TextXAlignment = Enum.TextXAlignment.Left
+			modelLbl.Position = UDim2.new(0,14,0,36)
+			modelLbl.Size = UDim2.new(1,-28,0,14)
+			modelLbl.Text = "MODEL"
+			modelLbl.ZIndex = 11
+
+			local modelButton = Instance.new("TextButton", settingsPopup)
 			modelButton.BackgroundColor3 = ThemeInputBg
 			modelButton.BorderSizePixel = 0
 			modelButton.Font = Enum.Font.Gotham
 			modelButton.TextSize = 12
 			modelButton.TextColor3 = ThemeText
 			modelButton.TextXAlignment = Enum.TextXAlignment.Left
-			modelButton.Position = UDim2.new(0,10,0,16)
-			modelButton.Size = UDim2.new(0.5,-14,0,20)
+			modelButton.Position = UDim2.new(0,14,0,52)
+			modelButton.Size = UDim2.new(1,-28,0,24)
 			modelButton.AutoButtonColor = false
+			modelButton.ZIndex = 11
 			local mbCorner = Instance.new("UICorner", modelButton)
 			mbCorner.CornerRadius = UDim.new(0,6)
 			local mbPad = Instance.new("UIPadding", modelButton)
 			mbPad.PaddingLeft = UDim.new(0,8)
 			mbPad.PaddingRight = UDim.new(0,8)
-			AI.ModelDropdown = modelButton
 
 			local function refreshModelLabel()
 				local id = Settings.AI.Model
@@ -15716,80 +15973,114 @@ Guidelines:
 				local next = Models[(idx % #Models) + 1]
 				Settings.AI.Model = next.Id
 				refreshModelLabel()
-				if Main.SaveSettings then pcall(Main.SaveSettings) end
 			end)
 
-			local keyLabel = Instance.new("TextLabel", settingsBar)
-			keyLabel.BackgroundTransparency = 1
-			keyLabel.Font = Enum.Font.GothamMedium
-			keyLabel.TextSize = 11
-			keyLabel.TextColor3 = ThemeSubtle
-			keyLabel.TextXAlignment = Enum.TextXAlignment.Left
-			keyLabel.Position = UDim2.new(0.5,4,0,4)
-			keyLabel.Size = UDim2.new(0.5,-14,0,12)
-			keyLabel.Text = "API KEY"
+			-- API Keys label
+			local keysLbl = Instance.new("TextLabel", settingsPopup)
+			keysLbl.BackgroundTransparency = 1
+			keysLbl.Font = Enum.Font.GothamMedium
+			keysLbl.TextSize = 11
+			keysLbl.TextColor3 = ThemeSubtle
+			keysLbl.TextXAlignment = Enum.TextXAlignment.Left
+			keysLbl.Position = UDim2.new(0,14,0,84)
+			keysLbl.Size = UDim2.new(1,-28,0,14)
+			keysLbl.Text = "API KEYS (one per line)"
+			keysLbl.ZIndex = 11
 
-			local keyBox = Instance.new("TextBox", settingsBar)
-			keyBox.BackgroundColor3 = ThemeInputBg
-			keyBox.BorderSizePixel = 0
-			keyBox.Font = Enum.Font.Code
-			keyBox.TextSize = 12
-			keyBox.TextColor3 = ThemeText
-			keyBox.PlaceholderText = "Paste Gemini API key…"
-			keyBox.PlaceholderColor3 = Color3.fromRGB(100,100,110)
-			keyBox.TextXAlignment = Enum.TextXAlignment.Left
-			keyBox.ClearTextOnFocus = false
-			keyBox.Position = UDim2.new(0.5,4,0,16)
-			keyBox.Size = UDim2.new(0.5,-14,0,20)
-			keyBox.Text = Settings.AI.ApiKey or ""
-			local kbCorner = Instance.new("UICorner", keyBox)
+			local keysBox = Instance.new("TextBox", settingsPopup)
+			keysBox.BackgroundColor3 = ThemeInputBg
+			keysBox.BorderSizePixel = 0
+			keysBox.Font = Enum.Font.Code
+			keysBox.TextSize = 11
+			keysBox.TextColor3 = ThemeText
+			keysBox.PlaceholderText = "Paste API keys here, one per line..."
+			keysBox.PlaceholderColor3 = Color3.fromRGB(100,100,110)
+			keysBox.TextXAlignment = Enum.TextXAlignment.Left
+			keysBox.TextYAlignment = Enum.TextYAlignment.Top
+			keysBox.ClearTextOnFocus = false
+			keysBox.MultiLine = true
+			keysBox.TextWrapped = true
+			keysBox.Position = UDim2.new(0,14,0,100)
+			keysBox.Size = UDim2.new(1,-28,0,140)
+			keysBox.ZIndex = 11
+			local kbCorner = Instance.new("UICorner", keysBox)
 			kbCorner.CornerRadius = UDim.new(0,6)
-			local kbPad = Instance.new("UIPadding", keyBox)
+			local kbPad = Instance.new("UIPadding", keysBox)
 			kbPad.PaddingLeft = UDim.new(0,8)
 			kbPad.PaddingRight = UDim.new(0,8)
-			AI.ApiKeyBox = keyBox
-			AI._SaveToken = 0
-			keyBox:GetPropertyChangedSignal("Text"):Connect(function()
-				Settings.AI.ApiKey = keyBox.Text
-				AI._SaveToken = AI._SaveToken + 1
-				local myToken = AI._SaveToken
-				task.delay(0.75, function()
-					if myToken == AI._SaveToken and Main.SaveSettings then pcall(Main.SaveSettings) end
-				end)
+			kbPad.PaddingTop = UDim.new(0,6)
+			kbPad.PaddingBottom = UDim.new(0,6)
+
+			-- Preload existing keys
+			local existingKeys = Settings.AI.ApiKeys or ""
+			if existingKeys == "" and Settings.AI.ApiKey and Settings.AI.ApiKey ~= "" then
+				existingKeys = Settings.AI.ApiKey
+			end
+			keysBox.Text = existingKeys
+
+			-- Save button
+			local saveBtn = Instance.new("TextButton", settingsPopup)
+			saveBtn.BackgroundColor3 = ThemeAccent
+			saveBtn.BorderSizePixel = 0
+			saveBtn.Font = Enum.Font.GothamBold
+			saveBtn.TextSize = 13
+			saveBtn.TextColor3 = Color3.new(1,1,1)
+			saveBtn.Text = "Save"
+			saveBtn.AutoButtonColor = false
+			saveBtn.Position = UDim2.new(0,14,0,252)
+			saveBtn.Size = UDim2.new(1,-28,0,30)
+			saveBtn.ZIndex = 11
+			local svCorner = Instance.new("UICorner", saveBtn)
+			svCorner.CornerRadius = UDim.new(0,8)
+
+			saveBtn.MouseButton1Click:Connect(function()
+				local rawText = keysBox.Text or ""
+				Settings.AI.ApiKeys = rawText
+				-- Also set first key as the legacy single key for compatibility
+				local firstKey = ""
+				for line in rawText:gmatch("[^\n]+") do
+					local k = line:match("^%s*(.-)%s*$")
+					if k and k ~= "" then firstKey = k break end
+				end
+				Settings.AI.ApiKey = firstKey
+				if Main.SaveSettings then pcall(Main.SaveSettings) end
+				refreshKeyCount()
+				settingsPopup.Visible = false
 			end)
 
-			-- Clear + status
-			local clearBtn = Instance.new("TextButton", settingsBar)
-			clearBtn.BackgroundColor3 = ThemeInputBg
-			clearBtn.BorderSizePixel = 0
-			clearBtn.Font = Enum.Font.GothamMedium
-			clearBtn.TextSize = 11
-			clearBtn.TextColor3 = ThemeSubtle
-			clearBtn.Position = UDim2.new(0,10,0,40)
-			clearBtn.Size = UDim2.new(0,70,0,14)
-			clearBtn.AutoButtonColor = false
-			clearBtn.Text = "Clear chat"
-			local cbCorner = Instance.new("UICorner", clearBtn)
-			cbCorner.CornerRadius = UDim.new(0,4)
-			clearBtn.MouseButton1Click:Connect(AI.Clear)
+			-- Close popup button (X)
+			local closePopBtn = Instance.new("TextButton", settingsPopup)
+			closePopBtn.BackgroundTransparency = 1
+			closePopBtn.Font = Enum.Font.GothamBold
+			closePopBtn.TextSize = 16
+			closePopBtn.TextColor3 = ThemeSubtle
+			closePopBtn.Position = UDim2.new(1,-32,0,6)
+			closePopBtn.Size = UDim2.new(0,24,0,24)
+			closePopBtn.Text = "X"
+			closePopBtn.ZIndex = 11
+			closePopBtn.MouseButton1Click:Connect(function()
+				settingsPopup.Visible = false
+			end)
 
-			local statusLabel = Instance.new("TextLabel", settingsBar)
-			statusLabel.BackgroundTransparency = 1
-			statusLabel.Font = Enum.Font.Gotham
-			statusLabel.TextSize = 11
-			statusLabel.TextColor3 = ThemeAccent
-			statusLabel.TextXAlignment = Enum.TextXAlignment.Right
-			statusLabel.Position = UDim2.new(0.5,4,0,40)
-			statusLabel.Size = UDim2.new(0.5,-14,0,14)
-			statusLabel.Text = ""
-			AI.StatusLabel = statusLabel
+			-- Open settings popup
+			settingsBtn.MouseButton1Click:Connect(function()
+				settingsPopup.Visible = not settingsPopup.Visible
+				if settingsPopup.Visible then
+					local existKeys = Settings.AI.ApiKeys or ""
+					if existKeys == "" and Settings.AI.ApiKey and Settings.AI.ApiKey ~= "" then
+						existKeys = Settings.AI.ApiKey
+					end
+					keysBox.Text = existKeys
+					refreshModelLabel()
+				end
+			end)
 
 			-- Chat area
 			local chatFrame = Instance.new("ScrollingFrame")
 			chatFrame.BackgroundTransparency = 1
 			chatFrame.BorderSizePixel = 0
-			chatFrame.Position = UDim2.new(0,0,0,60)
-			chatFrame.Size = UDim2.new(1,0,1,-108)
+			chatFrame.Position = UDim2.new(0,0,0,38)
+			chatFrame.Size = UDim2.new(1,0,1,-(38 + 48))
 			chatFrame.CanvasSize = UDim2.new(0,0,0,0)
 			chatFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 			chatFrame.ScrollBarThickness = 4
@@ -15806,11 +16097,15 @@ Guidelines:
 			AI.ChatMessages = chatFrame
 
 			-- Input area
+			local INPUT_MIN_H = 32
+			local INPUT_MAX_H = 100
+			local INPUT_BAR_PAD = 16 -- top+bottom padding around inputBox in the bar
+
 			local inputBar = Instance.new("Frame")
 			inputBar.BackgroundColor3 = Color3.fromRGB(26,26,32)
 			inputBar.BorderSizePixel = 0
-			inputBar.Position = UDim2.new(0,0,1,-48)
-			inputBar.Size = UDim2.new(1,0,0,48)
+			inputBar.Position = UDim2.new(0,0,1,-(INPUT_MIN_H + INPUT_BAR_PAD))
+			inputBar.Size = UDim2.new(1,0,0,INPUT_MIN_H + INPUT_BAR_PAD)
 			inputBar.Parent = content
 
 			local inputBox = Instance.new("TextBox", inputBar)
@@ -15822,18 +16117,42 @@ Guidelines:
 			inputBox.PlaceholderText = "Ask about the workspace, scripts, properties…"
 			inputBox.PlaceholderColor3 = Color3.fromRGB(110,110,120)
 			inputBox.TextXAlignment = Enum.TextXAlignment.Left
-			inputBox.TextYAlignment = Enum.TextYAlignment.Center
+			inputBox.TextYAlignment = Enum.TextYAlignment.Top
 			inputBox.ClearTextOnFocus = false
-			inputBox.MultiLine = false
-			inputBox.Position = UDim2.new(0,10,0,10)
-			inputBox.Size = UDim2.new(1,-90,0,28)
+			inputBox.MultiLine = true
+			inputBox.TextWrapped = true
+			inputBox.Position = UDim2.new(0,10,0,8)
+			inputBox.Size = UDim2.new(1,-90,0,INPUT_MIN_H)
+			inputBox.AutomaticSize = Enum.AutomaticSize.Y
 			inputBox.Text = ""
 			local ibCorner = Instance.new("UICorner", inputBox)
 			ibCorner.CornerRadius = UDim.new(0,8)
 			local ibPad = Instance.new("UIPadding", inputBox)
 			ibPad.PaddingLeft = UDim.new(0,10)
 			ibPad.PaddingRight = UDim.new(0,10)
+			ibPad.PaddingTop = UDim.new(0,6)
+			ibPad.PaddingBottom = UDim.new(0,6)
+			local ibSizeConstraint = Instance.new("UISizeConstraint", inputBox)
+			ibSizeConstraint.MinSize = Vector2.new(0, INPUT_MIN_H)
+			ibSizeConstraint.MaxSize = Vector2.new(math.huge, INPUT_MAX_H)
 			AI.InputBox = inputBox
+
+			-- Dynamically resize inputBar & chatFrame based on inputBox height
+			local function updateInputBarSize()
+				local boxH = math.clamp(inputBox.AbsoluteSize.Y, INPUT_MIN_H, INPUT_MAX_H)
+				local barH = boxH + INPUT_BAR_PAD
+				inputBar.Size = UDim2.new(1,0,0,barH)
+				inputBar.Position = UDim2.new(0,0,1,-barH)
+				chatFrame.Size = UDim2.new(1,0,1,-(38 + barH))
+				-- Keep send button vertically centered
+				if AI.SendButton then
+					AI.SendButton.Position = UDim2.new(1,-74,0, math.floor((barH - 28)/2))
+				end
+			end
+			inputBox:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateInputBarSize)
+			inputBox:GetPropertyChangedSignal("Text"):Connect(function()
+				task.defer(updateInputBarSize)
+			end)
 
 			local sendBtn = Instance.new("TextButton", inputBar)
 			sendBtn.BackgroundColor3 = ThemeAccent
@@ -15850,11 +16169,21 @@ Guidelines:
 			sendBtn.MouseButton1Click:Connect(AI.Send)
 			AI.SendButton = sendBtn
 
-			inputBox.FocusLost:Connect(function(enterPressed)
-				if enterPressed then AI.Send() end
+			-- Shift+Enter = yeni satir, Enter = gonder
+			service.UserInputService.InputBegan:Connect(function(input, gameProcessed)
+				if not inputBox:IsFocused() then return end
+				if input.KeyCode == Enum.KeyCode.Return and not service.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and not service.UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
+					task.defer(function()
+						local txt = inputBox.Text
+						if txt:sub(-1) == "\n" then
+							inputBox.Text = txt:sub(1, -2)
+						end
+						AI.Send()
+					end)
+				end
 			end)
 
-			addBubble("bot", "Hi — I'm your Dex Copilot. Set your Gemini API key above (once) and ask me anything about this game's DataModel. I can list children, inspect properties, read scripts, get CFrames, and more.")
+			addBubble("bot", "Hi — I'm your Dex Copilot. Open Settings (⚙) to add your Gemini API key(s) and ask me anything about this game's DataModel.")
 		end
 
 		return AI
