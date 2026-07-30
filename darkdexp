@@ -11641,7 +11641,7 @@ local function main()
 		scrollH.TotalSpace = totalWidth
 
 		scrollV.Gui.Visible = #viewList + 2 > maxEntries
-		scrollH.Gui.Visible = Settings.Properties.ScaleType == 0 and totalWidth > maxX
+		scrollH.Gui.Visible = totalWidth > maxX
 
 		local oldSize = propsFrame.Size
 		propsFrame.Size = UDim2.new(1,(scrollV.Gui.Visible and -16 or 0),1,(scrollH.Gui.Visible and -39 or -23))
@@ -13806,6 +13806,11 @@ DefaultSettings = (function()
 			ThinkingLevel = "high",
 			MaxOutputTokens = 32768,
 			MaxIterations = math.huge,
+			AllowExecuteScript = false, -- security: AI can run code
+			AllowFireRemote = false, -- security: AI can fire remotes
+			AllowSetProperty = false, -- security: AI can set properties
+			AllowModifyInstances = false, -- security: AI can clone/destroy
+			AllowTeleport = false, -- security: AI can teleport player
 		},
 		ClassIcon = "NewDark",
 		-- What available icons:
@@ -15372,6 +15377,260 @@ Main = (function()
 			end
 		}
 
+		tools.execute_script = {
+			description = "Execute a Lua script in the game environment using loadstring. Returns the output (print captures) or error. Use this to manipulate instances, fire remotes, change properties, teleport, etc. Be careful with destructive operations. REQUIRES AllowExecuteScript setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					code = {type = "string", description = "Lua code to execute."}
+				},
+				required = {"code"}
+			},
+			run = function(args)
+				if not Settings.AI.AllowExecuteScript then
+					return {error = "Execute Script is disabled. Enable it in AI Settings."}
+				end
+				if not args.code or args.code == "" then return {error = "no code provided"} end
+				local output = {}
+				local fakeEnv = setmetatable({
+					print = function(...)
+						local parts = {}
+						for i = 1, select("#", ...) do
+							parts[i] = tostring(select(i, ...))
+						end
+						table.insert(output, table.concat(parts, "\t"))
+					end,
+					warn = function(...)
+						local parts = {}
+						for i = 1, select("#", ...) do
+							parts[i] = tostring(select(i, ...))
+						end
+						table.insert(output, "[warn] " .. table.concat(parts, "\t"))
+					end,
+				}, {__index = getfenv()})
+				local fn, compileErr = loadstring(args.code)
+				if not fn then
+					return {error = "compile error: " .. tostring(compileErr)}
+				end
+				setfenv(fn, fakeEnv)
+				local ok, runtimeErr = pcall(fn)
+				if not ok then
+					return {error = "runtime error: " .. tostring(runtimeErr), output = output}
+				end
+				return {success = true, output = output}
+			end
+		}
+
+		tools.fire_remote = {
+			description = "Fire a RemoteEvent or invoke a RemoteFunction at the given path with optional arguments. REQUIRES AllowFireRemote setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					path = {type = "string", description = "Instance path to the RemoteEvent or RemoteFunction."},
+					args = {type = "array", items = {type = "string"}, description = "Arguments to pass (strings, numbers, booleans)."}
+				},
+				required = {"path"}
+			},
+			run = function(args)
+				if not Settings.AI.AllowFireRemote then
+					return {error = "Fire Remote is disabled. Enable it in AI Settings."}
+				end
+				local inst, err = resolvePath(args.path)
+				if err then return {error = err} end
+				if inst:IsA("RemoteEvent") then
+					local ok, fireErr = pcall(function() inst:FireServer(unpack(args.args or {})) end)
+					if not ok then return {error = tostring(fireErr)} end
+					return {fired = true, path = getPath(inst), type = "RemoteEvent"}
+				elseif inst:IsA("RemoteFunction") then
+					local ok, result = pcall(function() return inst:InvokeServer(unpack(args.args or {})) end)
+					if not ok then return {error = tostring(result)} end
+					return {invoked = true, path = getPath(inst), type = "RemoteFunction", result = tostring(result)}
+				end
+				return {error = "instance is not a RemoteEvent or RemoteFunction"}
+			end
+		}
+
+		tools.read_console = {
+			description = "Read the latest output from the in-game console/output log. Returns recent messages (print, warn, error).",
+			parameters = {
+				type = "object",
+				properties = {
+					limit = {type = "integer", description = "Maximum number of recent messages to return (default 30)."}
+				},
+				required = {}
+			},
+			run = function(args)
+				local limit = args.limit or 30
+				local messages = {}
+				if Console and Console.Logs then
+					local startIdx = math.max(1, #Console.Logs - limit + 1)
+					for i = startIdx, #Console.Logs do
+						local log = Console.Logs[i]
+						if log then
+							table.insert(messages, {type = log.Type or "info", message = tostring(log.Message or log.Text or log)})
+						end
+					end
+				elseif service.LogService then
+					local ok, logs = pcall(function() return service.LogService:GetLogHistory() end)
+					if ok and logs then
+						local startIdx = math.max(1, #logs - limit + 1)
+						for i = startIdx, #logs do
+							local entry = logs[i]
+							table.insert(messages, {type = tostring(entry.messageType), message = entry.message, timestamp = entry.timestamp})
+						end
+					end
+				end
+				return {count = #messages, messages = messages}
+			end
+		}
+
+		tools.set_property = {
+			description = "Set a property on an instance. REQUIRES AllowSetProperty setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					path = {type = "string", description = "Instance path."},
+					property = {type = "string", description = "Property name to set."},
+					value = {type = "string", description = "Value to set (string, number, boolean). For Vector3 use format 'x,y,z', for Color3 use 'r,g,b' with 0-1 range."}
+				},
+				required = {"path", "property", "value"}
+			},
+			run = function(args)
+				if not Settings.AI.AllowSetProperty then
+					return {error = "Set Property is disabled. Enable it in AI Settings."}
+				end
+				local inst, err = resolvePath(args.path)
+				if err then return {error = err} end
+				local val = args.value
+				-- Parse string values into proper types
+				if type(val) == "string" then
+					if tonumber(val) then
+						val = tonumber(val)
+					elseif val == "true" then val = true
+					elseif val == "false" then val = false
+					elseif val:match("^[%d%.%-]+,[%d%.%-]+,[%d%.%-]+$") then
+						local parts = string.split(val, ",")
+						val = Vector3.new(tonumber(parts[1]) or 0, tonumber(parts[2]) or 0, tonumber(parts[3]) or 0)
+					end
+				elseif type(val) == "table" then
+					if val.x and val.y and val.z then
+						val = Vector3.new(val.x, val.y, val.z)
+					elseif val.r and val.g and val.b then
+						val = Color3.new(val.r, val.g, val.b)
+					end
+				end
+				local ok, setErr = pcall(function() inst[args.property] = val end)
+				if not ok then return {error = tostring(setErr)} end
+				return {success = true, path = getPath(inst), property = args.property, new_value = tostring(val)}
+			end
+		}
+
+		tools.clone_instance = {
+			description = "Clone an instance and parent it to a target. REQUIRES AllowModifyInstances setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					path = {type = "string", description = "Instance path to clone."},
+					parent_path = {type = "string", description = "Path to parent the clone into (optional, defaults to same parent)."}
+				},
+				required = {"path"}
+			},
+			run = function(args)
+				if not Settings.AI.AllowModifyInstances then
+					return {error = "Modify Instances is disabled. Enable it in AI Settings."}
+				end
+				local inst, err = resolvePath(args.path)
+				if err then return {error = err} end
+				local parent = inst.Parent
+				if args.parent_path then
+					local p, pErr = resolvePath(args.parent_path)
+					if pErr then return {error = "parent: " .. pErr} end
+					parent = p
+				end
+				local ok, clone = pcall(function()
+					local c = inst:Clone()
+					c.Parent = parent
+					return c
+				end)
+				if not ok then return {error = tostring(clone)} end
+				return {success = true, cloned = getPath(clone), parent = getPath(parent)}
+			end
+		}
+
+		tools.destroy_instance = {
+			description = "Destroy an instance permanently. REQUIRES AllowModifyInstances setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					path = {type = "string", description = "Instance path to destroy."}
+				},
+				required = {"path"}
+			},
+			run = function(args)
+				if not Settings.AI.AllowModifyInstances then
+					return {error = "Modify Instances is disabled. Enable it in AI Settings."}
+				end
+				local inst, err = resolvePath(args.path)
+				if err then return {error = err} end
+				local path = getPath(inst)
+				local ok, dErr = pcall(function() inst:Destroy() end)
+				if not ok then return {error = tostring(dErr)} end
+				return {success = true, destroyed = path}
+			end
+		}
+
+		tools.teleport_player = {
+			description = "Teleport the local player's character to a position (Vector3) or to another instance's position. REQUIRES AllowTeleport setting to be enabled.",
+			parameters = {
+				type = "object",
+				properties = {
+					position = {type = "string", description = "Target position as 'x,y,z' format (e.g. '100,50,200')."},
+					target_path = {type = "string", description = "Instance path to teleport to (uses its Position or CFrame)."}
+				},
+				required = {}
+			},
+			run = function(args)
+				if not Settings.AI.AllowTeleport then
+					return {error = "Teleport is disabled. Enable it in AI Settings."}
+				end
+				if not plr.Character then return {error = "no character"} end
+				local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+				if not hrp then return {error = "no HumanoidRootPart"} end
+				local targetCF
+				if args.target_path then
+					local inst, err = resolvePath(args.target_path)
+					if err then return {error = err} end
+					if inst:IsA("BasePart") then
+						targetCF = inst.CFrame
+					elseif inst:IsA("Model") then
+						local ok, pivot = pcall(function() return inst:GetPivot() end)
+						if ok then targetCF = pivot else return {error = "cannot get model pivot"} end
+					else
+						return {error = "target is not a BasePart or Model"}
+					end
+				elseif args.position then
+					local p = args.position
+					local x, y, z = 0, 0, 0
+					if type(p) == "string" then
+						local parts = string.split(p, ",")
+						x = tonumber(parts[1]) or 0
+						y = tonumber(parts[2]) or 0
+						z = tonumber(parts[3]) or 0
+					elseif type(p) == "table" then
+						x = p.x or p[1] or 0
+						y = p.y or p[2] or 0
+						z = p.z or p[3] or 0
+					end
+					targetCF = CFrame.new(x, y, z)
+				else
+					return {error = "provide position or target_path"}
+				end
+				local ok, tpErr = pcall(function() hrp.CFrame = targetCF end)
+				if not ok then return {error = tostring(tpErr)} end
+				return {success = true, teleported_to = tostring(targetCF.Position)}
+			end
+		}
+
 		AI.Tools = tools
 
 		local function buildToolDeclarations()
@@ -15908,7 +16167,7 @@ Guidelines:
 			local settingsPopup = Instance.new("Frame")
 			settingsPopup.BackgroundColor3 = Color3.fromRGB(20,20,26)
 			settingsPopup.BorderSizePixel = 0
-			settingsPopup.Size = UDim2.new(1,-20,0,320)
+			settingsPopup.Size = UDim2.new(1,-20,0,480)
 			settingsPopup.Position = UDim2.new(0,10,0,40)
 			settingsPopup.Visible = false
 			settingsPopup.ZIndex = 10
@@ -16018,6 +16277,53 @@ Guidelines:
 			end
 			keysBox.Text = existingKeys
 
+			-- Security toggles
+			local toggleY = 248
+			local toggles = {
+				{key = "AllowExecuteScript", label = "Allow AI Execute Script"},
+				{key = "AllowFireRemote", label = "Allow AI Fire Remote"},
+				{key = "AllowSetProperty", label = "Allow AI Set Property"},
+				{key = "AllowModifyInstances", label = "Allow AI Clone/Destroy"},
+				{key = "AllowTeleport", label = "Allow AI Teleport"},
+			}
+			local toggleButtons = {}
+			for idx, tog in ipairs(toggles) do
+				local yPos = toggleY + (idx-1) * 26
+
+				local togBtn = Instance.new("TextButton", settingsPopup)
+				togBtn.BackgroundColor3 = Settings.AI[tog.key] and Color3.fromRGB(10,132,255) or Color3.fromRGB(60,60,70)
+				togBtn.BorderSizePixel = 0
+				togBtn.Font = Enum.Font.GothamBold
+				togBtn.TextSize = 10
+				togBtn.TextColor3 = Color3.new(1,1,1)
+				togBtn.Size = UDim2.new(0,16,0,16)
+				togBtn.Position = UDim2.new(0,14,0,yPos)
+				togBtn.Text = Settings.AI[tog.key] and "ON" or ""
+				togBtn.AutoButtonColor = false
+				togBtn.ZIndex = 11
+				local tCorner = Instance.new("UICorner", togBtn)
+				tCorner.CornerRadius = UDim.new(0,4)
+
+				local togLabel = Instance.new("TextLabel", settingsPopup)
+				togLabel.BackgroundTransparency = 1
+				togLabel.Font = Enum.Font.Gotham
+				togLabel.TextSize = 12
+				togLabel.TextColor3 = ThemeText
+				togLabel.TextXAlignment = Enum.TextXAlignment.Left
+				togLabel.Position = UDim2.new(0,36,0,yPos)
+				togLabel.Size = UDim2.new(1,-50,0,16)
+				togLabel.Text = tog.label
+				togLabel.ZIndex = 11
+
+				togBtn.MouseButton1Click:Connect(function()
+					Settings.AI[tog.key] = not Settings.AI[tog.key]
+					togBtn.BackgroundColor3 = Settings.AI[tog.key] and Color3.fromRGB(10,132,255) or Color3.fromRGB(60,60,70)
+					togBtn.Text = Settings.AI[tog.key] and "ON" or ""
+				end)
+
+				toggleButtons[tog.key] = togBtn
+			end
+
 			-- Save button
 			local saveBtn = Instance.new("TextButton", settingsPopup)
 			saveBtn.BackgroundColor3 = ThemeAccent
@@ -16027,7 +16333,7 @@ Guidelines:
 			saveBtn.TextColor3 = Color3.new(1,1,1)
 			saveBtn.Text = "Save"
 			saveBtn.AutoButtonColor = false
-			saveBtn.Position = UDim2.new(0,14,0,252)
+			saveBtn.Position = UDim2.new(0,14,0,396)
 			saveBtn.Size = UDim2.new(1,-28,0,30)
 			saveBtn.ZIndex = 11
 			local svCorner = Instance.new("UICorner", saveBtn)
@@ -16189,6 +16495,94 @@ Guidelines:
 		return AI
 	end)()
 
+	-- ===== SCRIPT EXECUTOR MODULE =====
+	Main.ScriptExec = (function()
+		local Executor = {}
+
+		function Executor.Init()
+			local window = Lib.Window.new()
+			window:SetTitle("Script Executor")
+			window:Resize(400, 300)
+			Executor.Window = window
+
+			local content = window.GuiElems.Content
+			content.BackgroundColor3 = Color3.fromRGB(22,22,28)
+
+			-- Code input
+			local codeBox = Instance.new("TextBox", content)
+			codeBox.BackgroundColor3 = Color3.fromRGB(32,32,40)
+			codeBox.BorderSizePixel = 0
+			codeBox.Font = Enum.Font.Code
+			codeBox.TextSize = 13
+			codeBox.TextColor3 = Color3.fromRGB(220,220,230)
+			codeBox.PlaceholderText = "-- Write Lua code here..."
+			codeBox.PlaceholderColor3 = Color3.fromRGB(100,100,110)
+			codeBox.TextXAlignment = Enum.TextXAlignment.Left
+			codeBox.TextYAlignment = Enum.TextYAlignment.Top
+			codeBox.ClearTextOnFocus = false
+			codeBox.MultiLine = true
+			codeBox.TextWrapped = true
+			codeBox.Position = UDim2.new(0,8,0,8)
+			codeBox.Size = UDim2.new(1,-16,1,-52)
+			codeBox.Text = ""
+			local cbCorner = Instance.new("UICorner", codeBox)
+			cbCorner.CornerRadius = UDim.new(0,8)
+			local cbPad = Instance.new("UIPadding", codeBox)
+			cbPad.PaddingLeft = UDim.new(0,10)
+			cbPad.PaddingRight = UDim.new(0,10)
+			cbPad.PaddingTop = UDim.new(0,8)
+			cbPad.PaddingBottom = UDim.new(0,8)
+			Executor.CodeBox = codeBox
+
+			-- Execute button
+			local execBtn = Instance.new("TextButton", content)
+			execBtn.BackgroundColor3 = Color3.fromRGB(10,132,255)
+			execBtn.BorderSizePixel = 0
+			execBtn.Font = Enum.Font.GothamBold
+			execBtn.TextSize = 14
+			execBtn.TextColor3 = Color3.new(1,1,1)
+			execBtn.Text = "Execute"
+			execBtn.AutoButtonColor = false
+			execBtn.Position = UDim2.new(0,8,1,-38)
+			execBtn.Size = UDim2.new(1,-86,0,30)
+			local ebCorner = Instance.new("UICorner", execBtn)
+			ebCorner.CornerRadius = UDim.new(0,8)
+
+			execBtn.MouseButton1Click:Connect(function()
+				local code = codeBox.Text
+				if not code or code == "" then return end
+				local fn, err = loadstring(code)
+				if not fn then
+					warn("[Executor] Compile error: " .. tostring(err))
+					return
+				end
+				local ok, runtimeErr = pcall(fn)
+				if not ok then
+					warn("[Executor] Runtime error: " .. tostring(runtimeErr))
+				end
+			end)
+
+			-- Clear button
+			local clearBtn = Instance.new("TextButton", content)
+			clearBtn.BackgroundColor3 = Color3.fromRGB(50,50,60)
+			clearBtn.BorderSizePixel = 0
+			clearBtn.Font = Enum.Font.GothamMedium
+			clearBtn.TextSize = 11
+			clearBtn.TextColor3 = Color3.fromRGB(180,180,190)
+			clearBtn.Text = "Clear"
+			clearBtn.AutoButtonColor = false
+			clearBtn.Position = UDim2.new(1,-68,1,-38)
+			clearBtn.Size = UDim2.new(0,60,0,30)
+			local clCorner = Instance.new("UICorner", clearBtn)
+			clCorner.CornerRadius = UDim.new(0,8)
+			clearBtn.MouseButton1Click:Connect(function()
+				codeBox.Text = ""
+			end)
+		end
+
+		return Executor
+	end)()
+
 	Main.CreateMainGui = function()
 		local gui = create({
 			{1,"ScreenGui",{IgnoreGuiInset=true,Name="MainMenu",}},
@@ -16321,6 +16715,9 @@ Guidelines:
 
 		Main.AI.Init()
 		Main.CreateApp({Name = "AI Copilot", IconMap = Main.LargeIcons, Icon = "Script_Viewer", Window = Main.AI.Window})
+
+		Main.ScriptExec.Init()
+		Main.CreateApp({Name = "Executor", IconMap = Main.LargeIcons, Icon = "Output", Window = Main.ScriptExec.Window})
 
 		--Main.CreateApp({Name = "Secret Service Panel", IconMap = Main.LargeIcons, Icon = "Output", Window = SecretServicePanel.Window})
 
